@@ -37,6 +37,12 @@ if cmocka_native_dep.type_name() != 'internal' and \
 	cmocka_native_dep = cmocka_subproject.get_variable('cmocka_native_dep')
 endif
 
+# Treat CMocka headers as system headers. This suppresses compiler warnings and
+# clang-tidy diagnostics from cmocka.h, which our HeaderFilterRegex ('.*') would
+# otherwise report. (clang-tidy's ExcludeHeaderFilterRegex requires clang-tidy 19+,
+# and older versions reject configs containing it.)
+cmocka_native_dep = cmocka_native_dep.as_system('system')
+
 #########################
 # Convenience Variables #
 #########################
