@@ -15,6 +15,8 @@
 #	e.g.: -e src/gdtoa,src/external
 # -p generates a patch file using a `git`
 #
+# Set the CLANG_FORMAT environment variable to select the clang-format binary.
+#
 ## NOTE: Due to getopts limitations, optional arguments must precede positional arguments
 #
 ## Processing strategy for separating CSVs is derived from:
@@ -36,6 +38,8 @@ while getopts "e:p" opt; do
     ;;
   esac
 done
+
+CLANG_FORMAT=${CLANG_FORMAT:-clang-format}
 
 # Shift off the getopts args, leaving us with positional args
 shift $((OPTIND -1))
@@ -66,7 +70,7 @@ fi
 
 cd ${MESON_SOURCE_ROOT}
 eval find ${DIRS[@]} ${EXCLUDES} -type f ${FILE_TYPES} \
-	| xargs clang-format -style=file -i -fallback-style=none
+	| xargs "${CLANG_FORMAT}" -style=file -i -fallback-style=none
 
 if [ "$PATCH" == '1' ]; then
 	git diff > clang_format.patch

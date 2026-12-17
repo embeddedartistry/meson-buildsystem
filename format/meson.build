@@ -88,8 +88,33 @@ clangformat_default_args = [
 # Override this variable to supply your own raw arguments to the script
 clangformat_args = get_variable('clangformat_args', clangformat_default_args)
 
-# Clang-format run target will be unavailable if the program isn't found
-clangformat = find_program('clang-format', required: false, disabler: true)
+# Clang-format run target will be unavailable if the program isn't found.
+#
+# An unversioned `clang-format` is preferred. To select a specific binary, set
+# `clang-format` in the [binaries] section of a native file. Otherwise, fall back
+# to versioned binaries (newest first), as installed by apt.llvm.org (`clang-format-N`)
+# and MacPorts (`clang-format-mp-N`).
+clangformat = find_program(
+	'clang-format',
+	'clang-format-22',
+	'clang-format-mp-22',
+	'clang-format-21',
+	'clang-format-mp-21',
+	'clang-format-20',
+	'clang-format-mp-20',
+	'clang-format-19',
+	'clang-format-mp-19',
+	'clang-format-18',
+	'clang-format-mp-18',
+	'clang-format-17',
+	'clang-format-mp-17',
+	'clang-format-16',
+	'clang-format-mp-16',
+	'clang-format-15',
+	'clang-format-mp-15',
+	'clang-format-14',
+	'clang-format-mp-14',
+	required: false, disabler: true)
 
 # If you want to implement a custom clang-format target, you can reference
 # This files object to gain access to the script
@@ -101,7 +126,8 @@ if clangformat.found()
 			clangformat_script,
 			# Supply arguments
 			clangformat_args
-		]
+		],
+		env: {'CLANG_FORMAT': clangformat.full_path()}
 	)
 
 	run_target('format-patch',
@@ -111,7 +137,8 @@ if clangformat.found()
 			'-p',
 			# Supply arguments
 			clangformat_args
-		]
+		],
+		env: {'CLANG_FORMAT': clangformat.full_path()}
 	)
 endif
 
