@@ -63,5 +63,5 @@ endif
 # Command variables for conversion targets
 host_hex_conversion = [host_objcopy, '-O', 'ihex', '@INPUT@', '@OUTPUT@']
 host_bin_conversion = [host_objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@']
-native_hex_conversion = [host_objcopy, '-O', 'ihex', '@INPUT@', '@OUTPUT@']
-native_bin_conversion = [host_objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@']
+native_hex_conversion = [native_objcopy, '-O', 'ihex', '@INPUT@', '@OUTPUT@']
+native_bin_conversion = [native_objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@']
