@@ -11,66 +11,99 @@
 #	This is required
 #
 # Optional arguments:
-# -e specifies is a comma-separated list of directories to exclude, delimited by commas
+# -e specifies a list of directories to exclude, delimited by commas
 #	e.g.: -e src/gdtoa,src/external
-# -p generates a patch file using a `git`
+# -p generates a patch file using `git`
 #
 # Set the CLANG_FORMAT environment variable to select the clang-format binary.
 #
-## NOTE: Due to getopts limitations, optional arguments must precede positional arguments
+# Paths are relative to MESON_SOURCE_ROOT if it is set (as in Meson run targets),
+# otherwise to the current working directory.
 #
-## Processing strategy for separating CSVs is derived from:
-## https://stackoverflow.com/questions/918886/how-do-i-split-a-string-on-a-delimiter-in-bash#tab-top
+## NOTE: Due to getopts limitations, optional arguments must precede positional arguments
 
-MESON_BUILD_ROOT=${MESON_BUILD_ROOT:-buildresults}
-MESON_SOURCE_ROOT=${MESON_SOURCE_ROOT:-../../}
-FILE_TYPES=
-EXCLUDES_ARGS=
+set -o pipefail
+
+CLANG_FORMAT=${CLANG_FORMAT:-clang-format}
+EXCLUDES_ARG=
 PATCH='0'
 
 while getopts "e:p" opt; do
-  case $opt in
-    e) EXCLUDES_ARGS="$OPTARG"
-    ;;
-    p) PATCH='1'
-    ;;
-    \?) echo "Invalid option -$OPTARG" >&2
-    ;;
-  esac
+	case $opt in
+		e) EXCLUDES_ARG="$OPTARG"
+		;;
+		p) PATCH='1'
+		;;
+		\?) echo "Invalid option -$OPTARG" >&2
+			exit 1
+		;;
+	esac
 done
-
-CLANG_FORMAT=${CLANG_FORMAT:-clang-format}
 
 # Shift off the getopts args, leaving us with positional args
-shift $((OPTIND -1))
+shift $((OPTIND - 1))
 
-IFS=',' read -ra DIRS <<< "$1"
-
-IFS=',' read -ra ENTRIES <<< "$2"
-for entry in "${ENTRIES[@]}"; do
-	FILE_TYPES="$FILE_TYPES -o -iname \"$entry\""
-done
-
-IFS=',' read -ra ENTRIES <<< "$EXCLUDES_ARGS"
-for entry in "${ENTRIES[@]}"; do
-	EXCLUDES="$EXCLUDES -o -path \"$entry\""
-done
-
-if [[ ! -z $EXCLUDES ]]; then
-	# Remove the initial `-o` argument for a single/first directory
-	EXCLUDES=${EXCLUDES:3:${#EXCLUDES}}
-
-	# Create the final argument string
-	EXCLUDES="-type d \( $EXCLUDES \) -prune"
-else
-	# Remove the initial `-o` argument for the first file type if there are no excludes,
-	# otherwise the rules will not be properly parsed
-	FILE_TYPES=${FILE_TYPES:3:${#FILE_TYPES}}
+if [ $# -lt 2 ]; then
+	echo "usage: $0 [-e EXCLUDES] [-p] DIRS TYPES" >&2
+	exit 1
 fi
 
-cd ${MESON_SOURCE_ROOT}
-eval find ${DIRS[@]} ${EXCLUDES} -type f ${FILE_TYPES} \
-	| xargs "${CLANG_FORMAT}" -style=file -i -fallback-style=none
+cd "${MESON_SOURCE_ROOT:-.}" || exit 1
+
+# Search directories: skip (with a warning) any that do not exist
+IFS=',' read -ra ENTRIES <<< "$1"
+DIRS=()
+for entry in "${ENTRIES[@]}"; do
+	[ -z "$entry" ] && continue
+	if [ -d "$entry" ]; then
+		DIRS+=("$entry")
+	else
+		echo "format.sh: skipping missing directory: $entry" >&2
+	fi
+done
+
+if [ ${#DIRS[@]} -eq 0 ]; then
+	echo "format.sh: no directories to format" >&2
+	exit 0
+fi
+
+# File name patterns: ( -iname A -o -iname B ... )
+IFS=',' read -ra ENTRIES <<< "$2"
+NAME_ARGS=()
+for entry in "${ENTRIES[@]}"; do
+	[ -z "$entry" ] && continue
+	[ ${#NAME_ARGS[@]} -gt 0 ] && NAME_ARGS+=(-o)
+	NAME_ARGS+=(-iname "$entry")
+done
+
+if [ ${#NAME_ARGS[@]} -eq 0 ]; then
+	echo "format.sh: no file types specified" >&2
+	exit 1
+fi
+
+# Excluded directories: ( -path A -o -path B ... ) -prune
+IFS=',' read -ra ENTRIES <<< "$EXCLUDES_ARG"
+PRUNE_ARGS=()
+for entry in "${ENTRIES[@]}"; do
+	[ -z "$entry" ] && continue
+	[ ${#PRUNE_ARGS[@]} -gt 0 ] && PRUNE_ARGS+=(-o)
+	PRUNE_ARGS+=(-path "$entry")
+done
+
+if [ ${#PRUNE_ARGS[@]} -gt 0 ]; then
+	PRUNE_ARGS=(-type d \( "${PRUNE_ARGS[@]}" \) -prune -o)
+fi
+
+# Collect files first so that find failures are reported and clang-format
+# is not invoked without any files.
+FILE_LIST=$(mktemp) || exit 1
+trap 'rm -f "$FILE_LIST"' EXIT
+
+find "${DIRS[@]}" "${PRUNE_ARGS[@]}" -type f \( "${NAME_ARGS[@]}" \) -print0 > "$FILE_LIST" || exit 1
+
+if [ -s "$FILE_LIST" ]; then
+	xargs -0 "${CLANG_FORMAT}" -style=file -i -fallback-style=none < "$FILE_LIST" || exit 1
+fi
 
 if [ "$PATCH" == '1' ]; then
 	git diff > clang_format.patch
