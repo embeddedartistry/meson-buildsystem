@@ -15,7 +15,7 @@ vale_default_files = [
 vale_files = get_variable('vale_files', vale_default_files)
 
 # Add additional files without redefining the defaults
-vale_additional_files = get_variable('vale_files', [])
+vale_additional_files = get_variable('vale_additional_files', [])
 
 # Control the file types that vale will analyze. Separated by comma.
 vale_file_types = get_variable('vale_file_types', 'md,rst,txt')
